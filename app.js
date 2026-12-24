@@ -84,6 +84,62 @@
 
   renderCommand(commands[active]);
 
+  (function loadLatestRelease() {
+    var badge = document.querySelector(".badge");
+    var title = document.querySelector(".terminal-title");
+    var cacheKey = "lazyide-latest-release";
+    var cacheTtlMs = 10 * 60 * 1000;
+    var releaseUrl = "https://api.github.com/repos/TysonLabs/lazyide/releases/latest";
+
+    function applyTag(tag) {
+      if (!tag || typeof tag !== "string") return;
+      if (badge) badge.textContent = tag + " · Rust";
+      if (title) title.textContent = "lazyide " + tag;
+    }
+
+    function readCache() {
+      try {
+        var raw = sessionStorage.getItem(cacheKey);
+        if (!raw) return "";
+        var cached = JSON.parse(raw);
+        if (!cached || typeof cached.tag !== "string" || typeof cached.ts !== "number") return "";
+        if (Date.now() - cached.ts > cacheTtlMs) return "";
+        return cached.tag;
+      } catch (err) {
+        return "";
+      }
+    }
+
+    function writeCache(tag) {
+      try {
+        sessionStorage.setItem(cacheKey, JSON.stringify({ tag: tag, ts: Date.now() }));
+      } catch (err) {
+        // Ignore quota or private-mode storage failures.
+      }
+    }
+
+    var cachedTag = readCache();
+    if (cachedTag) {
+      applyTag(cachedTag);
+      return;
+    }
+
+    fetch(releaseUrl, { headers: { Accept: "application/vnd.github+json" } })
+      .then(function (response) {
+        if (!response.ok) throw new Error("release lookup failed");
+        return response.json();
+      })
+      .then(function (payload) {
+        var tag = payload && payload.tag_name;
+        if (!tag || typeof tag !== "string") return;
+        writeCache(tag);
+        applyTag(tag);
+      })
+      .catch(function () {
+        // Keep the static fallback: "Rust" and "lazyide".
+      });
+  })();
+
   copyBtn.addEventListener("click", function () {
     var text = commands[active];
     if (navigator.clipboard && navigator.clipboard.writeText) {
